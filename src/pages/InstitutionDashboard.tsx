@@ -1,182 +1,99 @@
-import React from 'react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { Building2, Clock, Shield, Mail, FileText, CheckCircle } from 'lucide-react'
+import React, { useState } from 'react'
+import { Header } from '@/components/layout/Header'
+import Step1BasicInfo from './institution-signup/Step1BasicInfo'
+import Step2InstitutionDetails from './institution-signup/Step2InstitutionDetails'
+import Step3AcademicPrograms from './institution-signup/Step3AcademicPrograms'
+import Step4StaffFaculty from './institution-signup/Step4StaffFaculty'
+import Step5ResultsAchievements from './institution-signup/Step5ResultsAchievements'
+import Step6FeeStructure from './institution-signup/Step6FeeStructure'
+import Step7FinalReview from './institution-signup/Step7FinalReview'
 
 export default function InstitutionDashboard() {
+  const [currentStep, setCurrentStep] = useState(1)
+  const totalSteps = 7
+
+  const nextStep = () => {
+    if (currentStep < totalSteps) {
+      setCurrentStep(currentStep + 1)
+    }
+  }
+
+  const prevStep = () => {
+    if (currentStep > 1) {
+      setCurrentStep(currentStep - 1)
+    }
+  }
+
+  const goToStep = (step: number) => {
+    setCurrentStep(step)
+  }
+
+  const renderStep = () => {
+    switch (currentStep) {
+      case 1:
+        return <Step1BasicInfo onNext={nextStep} />
+      case 2:
+        return <Step2InstitutionDetails onNext={nextStep} onPrev={prevStep} />
+      case 3:
+        return <Step3AcademicPrograms onNext={nextStep} onPrev={prevStep} />
+      case 4:
+        return <Step4StaffFaculty onNext={nextStep} onPrev={prevStep} />
+      case 5:
+        return <Step5ResultsAchievements onNext={nextStep} onPrev={prevStep} />
+      case 6:
+        return <Step6FeeStructure onNext={nextStep} onPrev={prevStep} />
+      case 7:
+        return <Step7FinalReview onPrev={prevStep} />
+      default:
+        return <Step1BasicInfo onNext={nextStep} />
+    }
+  }
+  
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
-      <div className="max-w-7xl mx-auto px-4">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">
-            Institution Dashboard
-          </h1>
-          <p className="text-gray-600">
-            Welcome to your institution management dashboard
-          </p>
-        </div>
-
-        {/* Status Overview */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Account Status</CardTitle>
-              <Shield className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-yellow-600">Under Review</div>
-              <p className="text-xs text-muted-foreground">
-                Your application is being processed
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Review Timeline</CardTitle>
-              <Clock className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-blue-600">5-7 Days</div>
-              <p className="text-xs text-muted-foreground">
-                Expected completion time
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Documents</CardTitle>
-              <FileText className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600">Submitted</div>
-              <p className="text-xs text-muted-foreground">
-                All documents received
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">Email Status</CardTitle>
-              <Mail className="h-4 w-4 text-muted-foreground" />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold text-green-600">Verified</div>
-              <p className="text-xs text-muted-foreground">
-                Email confirmed
-              </p>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Main Content */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Application Status */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Building2 className="h-5 w-5" />
-                Application Status
-              </CardTitle>
-              <CardDescription>
-                Current status of your institution registration
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <CheckCircle className="h-5 w-5 text-blue-600" />
-                  <span className="font-medium">Application Submitted</span>
-                </div>
-                <span className="text-sm text-blue-600">Completed</span>
-              </div>
-              
-              <div className="flex items-center justify-between p-3 bg-yellow-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Clock className="h-5 w-5 text-yellow-600" />
-                  <span className="font-medium">Under Review</span>
-                </div>
-                <span className="text-sm text-yellow-600">In Progress</span>
-              </div>
-              
-              <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Shield className="h-5 w-5 text-gray-400" />
-                  <span className="font-medium text-gray-500">Account Activation</span>
-                </div>
-                <span className="text-sm text-gray-500">Pending</span>
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Next Steps */}
-          <Card>
-            <CardHeader>
-              <CardTitle>What's Next?</CardTitle>
-              <CardDescription>
-                Steps to complete your institution setup
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium mt-0.5">
-                    1
-                  </div>
-                  <div>
-                    <h4 className="font-medium">Document Review</h4>
-                    <p className="text-sm text-gray-600">Our team is reviewing your submitted documents</p>
-                  </div>
-                </div>
-                
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium mt-0.5">
-                    2
-                  </div>
-                  <div>
-                    <h4 className="font-medium">Verification Process</h4>
-                    <p className="text-sm text-gray-600">Background checks and verification procedures</p>
-                  </div>
-                </div>
-                
-                <div className="flex items-start gap-3">
-                  <div className="w-6 h-6 bg-blue-600 text-white rounded-full flex items-center justify-center text-sm font-medium mt-0.5">
-                    3
-                  </div>
-                  <div>
-                    <h4 className="font-medium">Account Activation</h4>
-                    <p className="text-sm text-gray-600">Full access to institution features</p>
-                  </div>
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-
-        {/* Support Section */}
-        <Card className="mt-8">
-          <CardHeader>
-            <CardTitle>Need Help?</CardTitle>
-            <CardDescription>
-              Our support team is here to assist you throughout the process
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <Button variant="outline" className="flex-1">
-                <Mail className="w-4 h-4 mr-2" />
-                Contact Support
-              </Button>
-              <Button variant="outline" className="flex-1">
-                <FileText className="w-4 h-4 mr-2" />
-                View Documentation
-              </Button>
+    <div className="min-h-screen bg-background">
+      <Header />
+      
+      <div className="container mx-auto px-4 py-8">
+        <div className="max-w-4xl mx-auto">
+          {/* Progress Bar */}
+          <div className="mb-8">
+            <div className="flex items-center justify-between mb-4">
+              <h1 className="text-2xl font-bold">Institution Registration</h1>
+              <span className="text-sm text-muted-foreground">
+                Step {currentStep} of {totalSteps}
+              </span>
             </div>
-          </CardContent>
-        </Card>
+            
+            {/* Step Indicators */}
+            <div className="flex items-center space-x-2">
+              {Array.from({ length: totalSteps }, (_, index) => (
+                <button
+                  key={index + 1}
+                  onClick={() => goToStep(index + 1)}
+                  className={`flex-1 h-2 rounded-full transition-colors ${
+                    index + 1 <= currentStep
+                      ? 'bg-primary'
+                      : 'bg-gray-200'
+                  }`}
+                />
+              ))}
+            </div>
+            
+            {/* Step Labels */}
+            <div className="flex justify-between mt-2 text-xs text-muted-foreground">
+              <span>Basic Info</span>
+              <span>Details</span>
+              <span>Programs</span>
+              <span>Staff</span>
+              <span>Achievements</span>
+              <span>Fees</span>
+              <span>Review</span>
+            </div>
+          </div>
+
+          {/* Step Content */}
+          {renderStep()}
+        </div>
       </div>
     </div>
   )

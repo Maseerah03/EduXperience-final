@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { saveCredentials, loadSavedCredentials, clearSavedCredentials, getSavedEmails, getCredentialStats } from "@/lib/credentials";
-import { getPendingTutorProfile, getPendingStudentProfile, createTutorProfileAfterVerification, createStudentProfileAfterVerification, clearPendingTutorProfile, clearPendingStudentProfile } from "@/lib/profile-creation";
+import { getPendingTutorProfile, getPendingStudentProfile, getPendingInstitutionProfile, createTutorProfileAfterVerification, createStudentProfileAfterVerification, createInstitutionProfileAfterVerification, clearPendingTutorProfile, clearPendingStudentProfile, clearPendingInstitutionProfile } from "@/lib/profile-creation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -15,16 +15,79 @@ import { Badge } from "@/components/ui/badge";
 
 export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
+  const navigate = useNavigate();
   const [isLoading, setIsLoading] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [formData, setFormData] = useState({
     email: "",
     password: "",
   });
+
+  // Function to redirect user to appropriate dashboard based on role
+  const redirectToDashboard = async (userId: string) => {
+    try {
+      console.log('🔍 [Login] Fetching user profile for redirect...');
+      
+      // Get user profile to determine role
+      const { data: profile, error } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('user_id', userId)
+        .single();
+
+      if (error) {
+        console.error('❌ [Login] Error fetching profile for redirect:', error);
+        toast({
+          title: "Error",
+          description: "Could not determine your account type. Please try again.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      console.log('🔍 [Login] User role:', profile.role);
+
+      // Redirect based on role
+      switch (profile.role) {
+        case 'student':
+          console.log('🔍 [Login] Redirecting to student dashboard');
+          navigate('/student-dashboard');
+          break;
+        case 'tutor':
+          console.log('🔍 [Login] Redirecting to tutor dashboard');
+          navigate('/tutor-dashboard');
+          break;
+        case 'institution':
+          console.log('🔍 [Login] Redirecting to institution dashboard');
+          navigate('/institution-dashboard');
+          break;
+        case 'admin':
+          console.log('🔍 [Login] Redirecting to admin dashboard');
+          navigate('/admin/dashboard');
+          break;
+        default:
+          console.error('❌ [Login] Unknown role:', profile.role);
+          toast({
+            title: "Error",
+            description: "Unknown account type. Please contact support.",
+            variant: "destructive",
+          });
+          break;
+      }
+    } catch (error) {
+      console.error('❌ [Login] Error in redirectToDashboard:', error);
+      toast({
+        title: "Error",
+        description: "An error occurred during login. Please try again.",
+        variant: "destructive",
+      });
+    }
+  };
   const [savedEmails, setSavedEmails] = useState<string[]>([]);
   const [selectedSavedEmail, setSelectedSavedEmail] = useState<string>("");
+  const [showResendVerification, setShowResendVerification] = useState(false);
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
   const { toast } = useToast();
-  const navigate = useNavigate();
 
   // Test localStorage functionality immediately
   useEffect(() => {
@@ -84,18 +147,23 @@ export default function Login() {
     console.log('New rememberMe:', rememberMe);
   }, [formData, rememberMe]);
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
     console.log(`=== INPUT CHANGE: ${name} ===`);
     console.log('Previous value:', formData[name as keyof typeof formData]);
     console.log('New value:', value);
     console.log('Value type:', typeof value);
     console.log('Value length:', value.length);
-    
+
     setFormData(prev => ({
       ...prev,
       [name]: value,
     }));
+    
+    // Hide resend verification button when email changes
+    if (name === 'email' && showResendVerification) {
+      setShowResendVerification(false);
+    }
     
     console.log('Form data after update:', { ...formData, [name]: value });
   };
@@ -153,6 +221,43 @@ export default function Login() {
     console.log('✅ Account cleared successfully');
   };
 
+  const handleResendVerification = async () => {
+    if (!formData.email) {
+      toast({
+        title: "Error",
+        description: "Please enter your email address first.",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setIsResendingVerification(true);
+    try {
+      const { error } = await supabase.auth.resend({
+        type: 'signup',
+        email: formData.email,
+      });
+
+      if (error) {
+        throw new Error(error.message);
+      }
+
+      toast({
+        title: "Verification Email Sent",
+        description: "Please check your email and click the verification link.",
+      });
+    } catch (error) {
+      console.error('Error resending verification:', error);
+      toast({
+        title: "Error",
+        description: error instanceof Error ? error.message : "Failed to resend verification email.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsResendingVerification(false);
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -171,6 +276,31 @@ export default function Login() {
       });
 
       if (error) {
+        console.error('Login error details:', error);
+        
+        // Check if the error is due to unverified email
+        if (error.message === 'Invalid login credentials' || error.message.includes('Invalid login credentials')) {
+          // Check if user exists but is unverified
+          const { data: userData, error: userError } = await supabase.auth.getUser();
+          
+          // If we can't get user data, it might be an unverified user
+          if (userError || !userData.user) {
+            // Check if there's a pending profile for this email
+            const pendingTutor = getPendingTutorProfile();
+            const pendingStudent = getPendingStudentProfile();
+            const pendingInstitution = getPendingInstitutionProfile();
+            
+            const hasPendingProfile = (pendingTutor && pendingTutor.email === formData.email) ||
+                                   (pendingStudent && pendingStudent.email === formData.email) ||
+                                   (pendingInstitution && pendingInstitution.email === formData.email);
+            
+            if (hasPendingProfile) {
+              setShowResendVerification(true);
+              throw new Error('Please check your email and click the verification link before logging in. If you haven\'t received the email, please check your spam folder or contact support.');
+            }
+          }
+        }
+        
         throw new Error(error.message);
       }
 
@@ -178,6 +308,9 @@ export default function Login() {
         console.log('=== LOGIN SUCCESSFUL ===');
         console.log('User logged in successfully');
         console.log('User email:', data.user.email);
+        
+        // Hide resend verification button on successful login
+        setShowResendVerification(false);
         
         // Handle remember me functionality
         if (rememberMe) {
@@ -242,6 +375,10 @@ export default function Login() {
           console.log('=== TUTOR PROFILE CREATION COMPLETE ===');
         }
 
+        // Redirect user to appropriate dashboard based on role
+        console.log('=== REDIRECTING TO DASHBOARD ===');
+        await redirectToDashboard(data.user.id);
+
         const pendingStudent = getPendingStudentProfile();
         if (pendingStudent && data.user.email_confirmed_at) {
           console.log('=== CREATING STUDENT PROFILE ===');
@@ -255,14 +392,27 @@ export default function Login() {
           }
           console.log('=== STUDENT PROFILE CREATION COMPLETE ===');
         }
+
+        const pendingInstitution = getPendingInstitutionProfile();
+        if (pendingInstitution && data.user.email_confirmed_at) {
+          console.log('=== CREATING INSTITUTION PROFILE ===');
+          const result = await createInstitutionProfileAfterVerification(data.user.id, pendingInstitution.formData);
+          if (result.success) {
+            clearPendingInstitutionProfile();
+            toast({
+              title: "Profile Created Successfully!",
+              description: result.message,
+            });
+          }
+          console.log('=== INSTITUTION PROFILE CREATION COMPLETE ===');
+        }
         
         // Check credentials before profile fetch
         console.log('=== CHECKING CREDENTIALS BEFORE PROFILE FETCH ===');
         const beforeProfileCheck = localStorage.getItem('eduxperience_remember_me');
         console.log('Credentials before profile fetch:', beforeProfileCheck ? 'EXIST' : 'NOT FOUND');
         
-        // Check for institution redirect flag first
-        const shouldRedirectToInstitutionDashboard = localStorage.getItem('institution_redirect_to_dashboard');
+
         
         // Get user's role and redirect accordingly
         const { data: profileData, error: profileError } = await supabase
@@ -294,14 +444,7 @@ export default function Login() {
               window.location.href = '/tutor-dashboard';
               break;
             case 'institution':
-              // Check if user should be redirected to institution dashboard
-              if (shouldRedirectToInstitutionDashboard) {
-                console.log('Redirecting to institution dashboard...');
-                localStorage.removeItem('institution_redirect_to_dashboard'); // Clear the flag
-                window.location.href = '/institution-dashboard';
-              } else {
-                window.location.href = '/institution-dashboard';
-              }
+              window.location.href = '/institution-dashboard';
               break;
             case 'admin':
               // TODO: Add admin dashboard route when available
@@ -539,6 +682,39 @@ export default function Login() {
                     
                     <div className="text-xs text-gray-500">
                       💡 Your login information is encrypted and stored locally for convenience.
+                    </div>
+                  </div>
+                )}
+
+                {/* Resend Verification Button */}
+                {showResendVerification && (
+                  <div className="mt-4 p-4 bg-amber-50 border border-amber-200 rounded-lg">
+                    <div className="flex items-center justify-between">
+                      <div className="flex-1">
+                        <p className="text-sm text-amber-800 font-medium">
+                          Email verification required
+                        </p>
+                        <p className="text-xs text-amber-700 mt-1">
+                          Please check your email and click the verification link to activate your account.
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={handleResendVerification}
+                        disabled={isResendingVerification}
+                        className="ml-4 border-amber-300 text-amber-700 hover:bg-amber-100"
+                      >
+                        {isResendingVerification ? (
+                          <>
+                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            Sending...
+                          </>
+                        ) : (
+                          'Resend Email'
+                        )}
+                      </Button>
                     </div>
                   </div>
                 )}

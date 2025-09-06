@@ -128,6 +128,7 @@ export default function SignUpChoice() {
                 </Link>
               </CardContent>
             </Card>
+
           </div>
 
           <div className="text-center mt-12">

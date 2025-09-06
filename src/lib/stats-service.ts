@@ -84,7 +84,10 @@ export class StatsService {
         .select('*', { count: 'exact', head: true })
         .eq('role', 'student');
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching students count:', error);
+        return 0;
+      }
       return count || 0;
     } catch (error) {
       console.error('Error fetching students count:', error);
@@ -111,16 +114,19 @@ export class StatsService {
   }
 
   /**
-   * Get count of partner institutions (verified institutions)
+   * Get count of partner institutions (institution role users)
    */
   private static async getPartnerInstitutionsCount(): Promise<number> {
     try {
       const { count, error } = await supabase
-        .from('institution_profiles')
+        .from('profiles')
         .select('*', { count: 'exact', head: true })
-        .eq('verified', true);
+        .eq('role', 'institution');
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching institutions count:', error);
+        return 0;
+      }
       return count || 0;
     } catch (error) {
       console.error('Error fetching institutions count:', error);
@@ -145,18 +151,18 @@ export class StatsService {
       }
 
       // Fallback to verification-based calculation
-      const [verifiedTutors, verifiedInstitutions] = await Promise.all([
+      const [verifiedTutors, institutionProfiles] = await Promise.all([
         supabase
           .from('tutor_profiles')
           .select('*', { count: 'exact', head: true })
           .eq('verified', true),
         supabase
-          .from('institution_profiles')
+          .from('profiles')
           .select('*', { count: 'exact', head: true })
-          .eq('verified', true)
+          .eq('role', 'institution')
       ]);
 
-      const totalVerified = (verifiedTutors.count || 0) + (verifiedInstitutions.count || 0);
+      const totalVerified = (verifiedTutors.count || 0) + (institutionProfiles.count || 0);
       const totalProfiles = await this.getTotalProfilesCount();
 
       if (totalProfiles === 0) return 0;
@@ -177,7 +183,10 @@ export class StatsService {
         .from('profiles')
         .select('*', { count: 'exact', head: true });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching total profiles count:', error);
+        return 0;
+      }
       return count || 0;
     } catch (error) {
       console.error('Error fetching total profiles count:', error);

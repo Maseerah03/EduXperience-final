@@ -28,6 +28,7 @@ interface EnrolledCourse {
   completed_at?: string;
   progress_percentage: number;
   notes?: string;
+  course_type?: 'tutor' | 'institution';
   course: {
     id: string;
     title: string;
@@ -42,18 +43,25 @@ interface EnrolledCourse {
     status?: string;
     created_at: string;
     updated_at: string;
-    tutor_id: string;
+    tutor_id?: string;
+    institution_id?: string;
   };
-  tutor_profile: {
+  tutor_profile?: {
     full_name: string;
     profile_photo_url: string;
     city: string;
     area: string;
   };
-  tutor_details: {
+  tutor_details?: {
     rating: number;
     total_reviews: number;
     experience_years: number;
+  };
+  institution_profile?: {
+    name: string;
+    logo_url: string;
+    city: string;
+    area: string;
   };
 }
 
@@ -144,13 +152,10 @@ export default function MyClasses({ onNavigateToBookSessions }: { onNavigateToBo
         return;
       }
 
-      // Fetch enrollments with course and tutor information
+      // Fetch enrollments from course_enrollments table
       const { data: enrollments, error } = await supabase
         .from('course_enrollments')
-        .select(`
-          *,
-          course:courses(*)
-        `)
+        .select('*')
         .eq('student_id', user.id)
         .order('enrolled_at', { ascending: false });
 
@@ -164,25 +169,34 @@ export default function MyClasses({ onNavigateToBookSessions }: { onNavigateToBo
         return;
       }
 
-      // Fetch tutor information for each course
-      const coursesWithTutors = await Promise.all(
+      // Fetch course information for each enrollment
+      const coursesWithDetails = await Promise.all(
         (enrollments || []).map(async (enrollment) => {
-          // Get tutor profile information
+          // Try to fetch from courses table first (tutor courses)
+          const { data: tutorCourse, error: tutorError } = await supabase
+            .from('courses')
+            .select('*')
+            .eq('id', enrollment.course_id)
+            .single();
+
+          if (!tutorError && tutorCourse) {
+            // This is a tutor course
           const { data: profileData } = await supabase
             .from('profiles')
             .select('full_name, profile_photo_url, city, area')
-            .eq('id', enrollment.course.tutor_id)
+              .eq('user_id', tutorCourse.tutor_id)
             .single();
 
-          // Get tutor details from tutor_profiles
           const { data: tutorData } = await supabase
             .from('tutor_profiles')
             .select('rating, total_reviews, experience_years')
-            .eq('user_id', enrollment.course.tutor_id)
+              .eq('user_id', tutorCourse.tutor_id)
             .single();
 
           return {
             ...enrollment,
+              course_type: 'tutor',
+              course: tutorCourse,
             tutor_profile: profileData || {
               full_name: 'Unknown Tutor',
               profile_photo_url: '',
@@ -195,10 +209,61 @@ export default function MyClasses({ onNavigateToBookSessions }: { onNavigateToBo
               experience_years: 0
             }
           };
+          } else {
+            // Try to fetch from institution_courses table
+            const { data: institutionCourse, error: institutionError } = await supabase
+              .from('institution_courses' as any)
+              .select('*')
+              .eq('id', enrollment.course_id)
+              .single();
+
+            if (!institutionError && institutionCourse) {
+              // This is an institution course
+              const { data: institutionProfile } = await supabase
+                .from('profiles')
+                .select('full_name, profile_photo_url, city, area')
+                .eq('user_id', institutionCourse.institution_id)
+                .single();
+
+              return {
+                ...enrollment,
+                course_type: 'institution',
+                course: {
+                  ...institutionCourse,
+                  subject: institutionCourse.category || 'General',
+                  level: institutionCourse.level || 'beginner',
+                  duration_hours: institutionCourse.duration || 0,
+                  price: institutionCourse.fee_structure?.amount || 0,
+                  currency: institutionCourse.fee_structure?.currency || 'USD',
+                  max_students: institutionCourse.students_enrolled || 0,
+                  is_active: institutionCourse.status === 'Active',
+                  status: institutionCourse.status,
+                  tutor_id: institutionCourse.institution_id
+                },
+                institution_profile: institutionProfile ? {
+                  name: institutionProfile.full_name,
+                  logo_url: institutionProfile.profile_photo_url,
+                  city: institutionProfile.city,
+                  area: institutionProfile.area
+                } : {
+                  name: 'Unknown Institution',
+                  logo_url: '',
+                  city: '',
+                  area: ''
+                }
+              };
+            } else {
+              // Course not found in either table
+              console.warn(`Course with ID ${enrollment.course_id} not found in courses or institution_courses`);
+              return null;
+            }
+          }
         })
       );
 
-      setEnrolledCourses(coursesWithTutors);
+      // Filter out null values (courses not found)
+      const validCourses = coursesWithDetails.filter(course => course !== null);
+      setEnrolledCourses(validCourses);
     } catch (error) {
       console.error('Error loading enrolled courses:', error);
       toast({
@@ -462,6 +527,9 @@ export default function MyClasses({ onNavigateToBookSessions }: { onNavigateToBo
                       <Badge variant="secondary" className="text-xs">
                         {enrollment.course.level.charAt(0).toUpperCase() + enrollment.course.level.slice(1).replace('_', ' ')}
                       </Badge>
+                      <Badge variant={enrollment.course_type === 'institution' ? 'default' : 'secondary'} className="text-xs">
+                        {enrollment.course_type === 'institution' ? 'Institution' : 'Tutor'}
+                      </Badge>
                       {enrollment.course.status && (
                         <Badge className={`text-xs ${getCourseStatusColor(enrollment.course.status, enrollment.course.is_active)}`}>
                           <div className="flex items-center gap-1">
@@ -509,34 +577,60 @@ export default function MyClasses({ onNavigateToBookSessions }: { onNavigateToBo
                   </div>
                 </div>
 
-                {/* Tutor Information */}
+                {/* Tutor/Institution Information */}
                 <div className="border-t pt-3">
                   <div className="flex items-center gap-3">
                     <Avatar className="h-8 w-8">
                       <AvatarImage 
-                        src={enrollment.tutor_profile.profile_photo_url || ""} 
-                        alt={enrollment.tutor_profile.full_name}
+                        src={
+                          enrollment.course_type === 'institution' 
+                            ? enrollment.institution_profile?.logo_url || "" 
+                            : enrollment.tutor_profile?.profile_photo_url || ""
+                        } 
+                        alt={
+                          enrollment.course_type === 'institution' 
+                            ? enrollment.institution_profile?.name || "Institution"
+                            : enrollment.tutor_profile?.full_name || "Tutor"
+                        }
                       />
                       <AvatarFallback className="text-xs">
-                        {enrollment.tutor_profile.full_name.split(" ").map(n => n[0]).join("") || "T"}
+                        {enrollment.course_type === 'institution' 
+                          ? (enrollment.institution_profile?.name?.split(" ").map(n => n[0]).join("") || "I")
+                          : (enrollment.tutor_profile?.full_name?.split(" ").map(n => n[0]).join("") || "T")
+                        }
                       </AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">
-                        {enrollment.tutor_profile.full_name}
+                        {enrollment.course_type === 'institution' 
+                          ? enrollment.institution_profile?.name || "Unknown Institution"
+                          : enrollment.tutor_profile?.full_name || "Unknown Tutor"
+                        }
                       </p>
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        {enrollment.tutor_profile.city && (
+                        {(enrollment.course_type === 'institution' 
+                          ? enrollment.institution_profile?.city 
+                          : enrollment.tutor_profile?.city) && (
                           <div className="flex items-center gap-1">
                             <MapPin className="h-3 w-3" />
-                            <span>{enrollment.tutor_profile.city}</span>
+                            <span>
+                              {enrollment.course_type === 'institution' 
+                                ? enrollment.institution_profile?.city
+                                : enrollment.tutor_profile?.city
+                              }
+                            </span>
                           </div>
                         )}
-                        {enrollment.tutor_details.rating > 0 && (
+                        {enrollment.course_type === 'tutor' && enrollment.tutor_details?.rating > 0 && (
                           <div className="flex items-center gap-1">
                             <Star className="h-3 w-3 text-yellow-500" />
                             <span>{enrollment.tutor_details.rating}</span>
                           </div>
+                        )}
+                        {enrollment.course_type === 'institution' && (
+                          <Badge variant="outline" className="text-xs">
+                            Institution
+                          </Badge>
                         )}
                       </div>
                     </div>
